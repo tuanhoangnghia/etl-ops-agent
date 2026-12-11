@@ -1,0 +1,30 @@
+[Unit]
+Description=Tro ly ETL tren Zalo (etl-bot)
+After=network-online.target
+Wants=network-online.target
+# không bao giờ ngừng tự khởi động lại vì lỗi tạm thời (mạng, portal)
+StartLimitIntervalSec=0
+
+[Service]
+User=etlbot
+WorkingDirectory=/opt/etl-bot
+RuntimeDirectory=etl-bot
+StateDirectory=etl-bot
+Environment=TZ=Asia/Ho_Chi_Minh
+Environment=NODE_ENV=production
+Environment=GOOGLE_CLOUD_LOCATION=asia-southeast1
+Environment=GEMINI_MODEL=gemini-3.5-flash
+Environment=SECRETS_DIR=/run/etl-bot/secrets
+Environment=BOT_DATA_DIR=/var/lib/etl-bot
+EnvironmentFile=-/etc/etl-bot/env
+ExecStartPre=+/bin/bash /opt/etl-bot/deploy/bot-secrets.sh
+ExecStart=/bin/bash -c 'GOOGLE_CLOUD_PROJECT=$(curl -sf -H "Metadata-Flavor: Google" http://metadata.google.internal/computeMetadata/v1/project/project-id) exec /usr/bin/node src/bot/main.js'
+Restart=always
+RestartSec=30
+# 3 = đăng nhập Zalo thất bại (phiên hết hạn): không thử lại, chờ quét QR lại
+RestartPreventExitStatus=3
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

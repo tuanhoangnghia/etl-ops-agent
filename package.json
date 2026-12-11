@@ -1,0 +1,23 @@
+{
+  "name": "etl-ops-agent",
+  "version": "1.0.0",
+  "description": "AI agent giám sát ETL và trợ lý vận hành trên Zalo",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/main.js",
+    "dry-run": "node src/main.js --dry-run",
+    "test": "node --test test/*.test.js",
+    "bot": "node src/bot/main.js",
+    "eval": "node evals/run.js",
+    "traces": "node scripts/trace-stats.js"
+  },
+  "dependencies": {
+    "@google/genai": "^2.32.0",
+    "playwright": "^1.65.0",
+    "zca-js": "^2.2.0"
+  }
+}

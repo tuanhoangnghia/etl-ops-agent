@@ -1,0 +1,9 @@
+node_modules
+.env
+zalo-creds.json
+zalo-qr.png
+test
+deploy
+.cache
+data
+.bot-test

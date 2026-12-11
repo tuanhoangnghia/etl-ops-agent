@@ -1,0 +1,13 @@
+node_modules/
+.env
+zalo-creds.json
+zalo-qr.png
+*.tmp.mjs
+.cache/
+data/
+.bot-test/
+.playwright-mcp/
+gdt-captcha*.png
+google-calendar-creds.json
+client_secret_*.json
+evals/results/
