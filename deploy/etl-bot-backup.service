@@ -5,5 +5,6 @@ After=network-online.target
 [Service]
 Type=oneshot
 EnvironmentFile=-/etc/etl-bot/env
-# chỉ chép thêm/ghi đè, không xóa bên GCS: máy mới khôi phục hỏng (thư mục rỗng) không được xóa mất bản sao lưu
-ExecStart=/bin/bash -c '[ -z "$BACKUP_URI" ] || gcloud storage rsync --recursive /var/lib/etl-bot "$BACKUP_URI"'
+# chỉ chép thêm/ghi đè, không xóa bên GCS: máy mới khôi phục hỏng (thư mục rỗng) không được xóa mất bản sao lưu.
+# /var/lib/etl-bot cũng là thư mục home của etlbot: bỏ các thư mục ẩn (.config/gcloud có token, .cache...).
+ExecStart=/bin/bash -c '[ -z "$BACKUP_URI" ] || gcloud storage rsync --recursive --exclude="^[.]" /var/lib/etl-bot "$BACKUP_URI"'
