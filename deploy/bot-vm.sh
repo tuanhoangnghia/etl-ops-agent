@@ -12,6 +12,8 @@
 #   BACKFILL_TIME="09:00": giờ gửi tin nhắc chạy bù (thứ Hai–thứ Sáu, chỉ khi có việc), "off" để tắt
 #   ZALO_MENTIONS="uid1:Tên A,uid2:Tên B": người được tag khi báo cáo có lỗi 🔴 (chỉ thứ Hai–thứ Sáu)
 #   BOT_HOURS="08:00-18:00": giờ bot trả lời/gọi Gemini (giờ VN), "off" = trực cả ngày
+#   BOT_ADMIN_UIDS="uid1,uid2": người nhận cảnh báo giám sát + tổng kết tuần qua Zalo riêng (rỗng = tắt)
+#   Cảnh báo bot chết/mất Zalo qua email: chạy riêng deploy/monitoring.sh (một lần)
 set -euo pipefail
 
 PROJECT="${PROJECT:?Đặt PROJECT=<gcp-project-id>}"
@@ -25,10 +27,11 @@ REPORT_TIME="${REPORT_TIME:-13:30}"
 BACKFILL_TIME="${BACKFILL_TIME:-09:00}"
 ZALO_MENTIONS="${ZALO_MENTIONS:-}"
 BOT_HOURS="${BOT_HOURS:-08:00-18:00}"
+BOT_ADMIN_UIDS="${BOT_ADMIN_UIDS:-}"
 
 cd "$(dirname "$0")/.."
 
-gcloud services enable compute.googleapis.com storage.googleapis.com --project "$PROJECT"
+gcloud services enable compute.googleapis.com storage.googleapis.com monitoring.googleapis.com --project "$PROJECT"
 
 if ! gcloud storage buckets describe "$BUCKET" --project "$PROJECT" >/dev/null 2>&1; then
   gcloud storage buckets create "$BUCKET" --project "$PROJECT" --location asia-southeast1 --uniform-bucket-level-access
@@ -41,7 +44,7 @@ gcloud storage cp "$TMP/bot.tgz" "$BUCKET/bot.tgz" --project "$PROJECT"
 rm -rf "$TMP"
 
 # ^;^ đổi dấu phân cách metadata sang ";" vì BOT_GROUP_IDS có thể chứa dấu phẩy
-META="^;^bundle=$BUCKET/bot.tgz;bot-group-ids=$BOT_GROUP_IDS;bot-address=$BOT_ADDRESS;report-time=$REPORT_TIME;backfill-time=$BACKFILL_TIME;zalo-mentions=$ZALO_MENTIONS;bot-hours=$BOT_HOURS;backup=$BUCKET/data"
+META="^;^bundle=$BUCKET/bot.tgz;bot-group-ids=$BOT_GROUP_IDS;bot-address=$BOT_ADDRESS;report-time=$REPORT_TIME;backfill-time=$BACKFILL_TIME;zalo-mentions=$ZALO_MENTIONS;bot-hours=$BOT_HOURS;bot-admin-uids=$BOT_ADMIN_UIDS;backup=$BUCKET/data"
 
 if gcloud compute instances describe "$VM" --zone "$ZONE" --project "$PROJECT" >/dev/null 2>&1; then
   gcloud compute instances add-metadata "$VM" --zone "$ZONE" --project "$PROJECT" \

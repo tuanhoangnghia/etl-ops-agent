@@ -87,9 +87,10 @@ The agent runs on a small, purpose-built harness rather than a framework, so eve
 | **Human-in-the-loop** | Meetings are always drafted first and only booked on a later "ok" from the requester; drafts persist on disk across restarts (`src/bot/drafts.js`) |
 | **Reliability** | Exponential backoff with jitter on 429/5xx/network errors for every Gemini call (`src/bot/llm.js`); per-conversation queues; rate limit and working hours; hourly memory backup to GCS with restore on a fresh VM |
 | **Observability** | One JSONL trace per turn (`src/bot/trace.js`): routing rule, each LLM call (latency, tokens incl. thinking, retries, finish reason), each tool call (args, latency, error, result size), guards fired and outcome. `npm run traces` reports p50/p95 latency, tokens per turn, tool usage and error rates |
+| **Monitoring** | Liveness watched from *outside* the VM: a heartbeat and Zalo-connection metric pushed to Cloud Monitoring every minute, with email alert policies on metric absence / disconnection (`src/bot/health.js`, `deploy/monitoring.sh`). Quality and cost alerts computed from the traces and sent to the admin on Zalo (`src/bot/monitor.js`, see below) |
 | **Evaluation** | `evals/`: 17 scenario cases on a synthetic world (see below) |
 
-## Evaluation & observability
+## Evaluation, observability & monitoring
 
 `npm run eval` runs the agent end-to-end against **real Gemini** on a synthetic ETL world (20 days of runs with seeded incidents: an ORA-01654 tablespace error, a missed day that needs a backfill, a flow stuck in `Processing`), a fake calendar and a fake captcha page. Every side effect is captured instead of sent. Each case checks behaviour, not wording:
 
@@ -108,6 +109,26 @@ node --env-file=.env evals/run.js --runs=3 --min=0.9 # exit 1 below 90 % (CI gat
 **Latest result** (gemini-3.5-flash, 17 cases × 3 runs): **49/51 runs passed (96 %), 16/17 cases stable**, ~3.6 s and ~24k tokens per turn on average. Both failures came from an over-strict criterion (the agent found the error through `tab_summary`, which also returns rule findings with error text, and answered correctly); after widening it the case passed 3/3.
 
 The runner prints pass/fail per run with the tool sequence, then pass rate, the number of cases that passed on **every** run, and average latency and tokens; full results including traces go to `evals/results/`. The scoring and the runner plumbing themselves are unit-tested with a scripted model (`test/harness.test.js`), so CI catches a broken eval without calling the API.
+
+### Monitoring
+
+Two layers, because a dead bot cannot report its own death:
+
+| What can go wrong | Detected by | Alert |
+|---|---|---|
+| Bot crashed, VM stopped, Zalo login expired (bot exits for good) | No `etl_bot/heartbeat` point for 10 min (Cloud Monitoring metric-absence policy) | Email |
+| Zalo session kicked out / listener down while the process lives | `etl_bot/zalo_connected` < 1 for 15 min | Email |
+| Gemini failing (429/5xx after retries) | ≥ 20 % of turns in the last hour had an LLM error (min. 3 turns) | Zalo DM to admin |
+| Slow answers | p95 turn latency > 30 s over the last hour (min. 5 turns) | Zalo DM |
+| Answer quality | ≥ 10 % of turns in 24 h ended in fallback / step limit / error (min. 10 turns) | Zalo DM |
+| Cost | Tokens in 24 h > max(2 × the previous 7-day daily average, 500k) | Zalo DM |
+
+Trace-based alerts are checked every 15 minutes. Each one fires once, reminds every 6 hours while it persists, and sends a "recovered" message when it clears; the state survives restarts (`monitor-state.json`), so redeploys don't re-alert. Every Monday at 08:30 the admin also gets a 7-day digest (turns, outcomes, p50/p95 latency, tokens, routes, tool usage and tool errors). The heartbeat uses the VM's service-account token from the metadata server and the Monitoring REST API, with no extra dependency. Thresholds are unit-tested in `test/monitor.test.js`.
+
+```bash
+BOT_ADMIN_UIDS=<zalo uid> PROJECT=<project> bash deploy/bot-vm.sh            # deploy, admin gets Zalo alerts
+PROJECT=<project> ALERT_EMAIL=oncall@example.com bash deploy/monitoring.sh   # once: email channel + 2 alert policies
+```
 
 **Key design decisions**
 
@@ -140,6 +161,8 @@ src/
     turn.js          context assembly for one turn (shared by bot, simulator, evals)
     llm.js           Gemini calls with retry/backoff and token accounting
     trace.js         per-turn JSONL traces + summary statistics
+    monitor.js       trace-based alerts to the admin + weekly digest
+    health.js        heartbeat to Cloud Monitoring (liveness, Zalo connection)
     drafts.js        meeting drafts persisted across restarts
     triggers.js      when to reply, working hours
     memory.js archive.js profiles.js people.js   conversation & people memory
@@ -148,8 +171,8 @@ src/
     tools/           30 tool declarations grouped by domain
 evals/               scenario evals: synthetic world, cases, scorer, runner
 scripts/             back-test, local chat simulator, trace stats, Zalo/Google login helpers
-deploy/              Cloud Run Job + GCE VM deployment, systemd units (bot, hourly backup)
-test/                101 unit tests (rules, formatting, agent behaviour, harness, API client)
+deploy/              Cloud Run Job + GCE VM deployment, systemd units (bot, hourly backup), alert policies
+test/                110 unit tests (rules, formatting, agent behaviour, harness, API client)
 docs/operations.vi.md   detailed operations guide (Vietnamese)
 ```
 
@@ -157,7 +180,7 @@ docs/operations.vi.md   detailed operations guide (Vietnamese)
 
 ```bash
 npm install
-npm test                                   # 101 tests, no network needed
+npm test                                   # 110 tests, no network needed
 cp .env.example .env                       # PORTAL_URL / PORTAL_PASS, Zalo, GCP project
 node --env-file=.env src/main.js --dry-run --no-ai               # print today's report, send nothing
 node --env-file=.env src/main.js --dry-run --date=2026-09-11     # back-test a past day

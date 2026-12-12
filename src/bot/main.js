@@ -16,6 +16,8 @@ import { createData } from './data.js';
 import { createLlm, reply, summarizeDay, extractFacts } from './agent.js';
 import { prepareTurn } from './turn.js';
 import { Tracer } from './trace.js';
+import { createMonitor } from './monitor.js';
+import { createHeartbeat } from './health.js';
 import { DraftStore } from './drafts.js';
 import { shouldReply, toRecord, conversationKey, stripMentions, parseBotHours, isWorkingTime, nextOpening, hhmm } from './triggers.js';
 import { createSender } from './zaloSend.js';
@@ -35,6 +37,7 @@ const RATE_PER_HOUR = 20;
 const MEMBERS_REFRESH_MS = 30 * 60 * 1000;
 const HEARTBEAT_MS = 60 * 1000;
 const MAINTENANCE_MS = 60 * 60 * 1000;
+const MONITOR_MS = 15 * 60 * 1000;
 const WINDOW_MS = 48 * 3600 * 1000;
 const MAX_DIGEST_MESSAGES = 1500;
 // systemd không tự khởi động lại khi thoát với mã này (xem deploy/etl-bot.service)
@@ -355,15 +358,34 @@ async function main() {
     notifyFailure: async (err) => log(`Không gửi được tin nhắc chạy bù ${err.date}:`, err.message),
   });
 
+  // Giám sát bot: cảnh báo chất lượng/chi phí từ trace nhắn riêng cho admin (BOT_ADMIN_UIDS), tổng kết tuần sáng thứ Hai.
+  const admins = env('BOT_ADMIN_UIDS', '').split(',').map((s) => s.trim()).filter(Boolean);
+  if (admins.length) {
+    const notifyAdmins = async (text) => {
+      for (const uid of admins) await send({ key: `u_${uid}`, threadId: uid, type: ThreadType.User }, text, { kind: 'report' }).catch((err) => log(`Không nhắn được admin ${uid}:`, err.message));
+    };
+    const monitor = createMonitor({ tracer, notify: notifyAdmins, stateFile: path.join(archive.dir, 'monitor-state.json'), log });
+    const runMonitor = () => monitor.tick().catch((err) => log('Lỗi giám sát:', err.message));
+    setInterval(runMonitor, MONITOR_MS);
+    setTimeout(runMonitor, 60_000);
+  }
+
+  // Heartbeat lên Cloud Monitoring: bot chết/VM tắt/Zalo mất kết nối lâu thì Cloud Monitoring gửi email (deploy/monitoring.sh).
+  let zaloConnected = false;
+  const project = env('GOOGLE_CLOUD_PROJECT', '');
+  if (project && env('BOT_HEARTBEAT', 'on') !== 'off') createHeartbeat({ project, state: () => ({ zaloConnected }), log }).start();
+
   const { listener } = api;
   let beat = null;
   const down = (code, reason) => {
+    zaloConnected = false;
     clearInterval(beat);
     archive.offline();
     log(`listener ngắt kết nối (${code}) ${reason || ''}`);
   };
   listener.on('connected', () => {
     log('listener connected');
+    zaloConnected = true;
     archive.online();
     clearInterval(beat);
     beat = setInterval(() => archive.heartbeat(), HEARTBEAT_MS);

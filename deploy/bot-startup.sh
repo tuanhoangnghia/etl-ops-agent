@@ -33,6 +33,7 @@ echo "REPORT_TIME=$(meta report-time)" >> /etc/etl-bot/env
 echo "BACKFILL_TIME=$(meta backfill-time)" >> /etc/etl-bot/env
 echo "ZALO_MENTIONS=$(meta zalo-mentions)" >> /etc/etl-bot/env
 echo "BOT_HOURS=$(meta bot-hours)" >> /etc/etl-bot/env
+echo "BOT_ADMIN_UIDS=$(meta bot-admin-uids)" >> /etc/etl-bot/env
 echo "PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright" >> /etc/etl-bot/env
 BACKUP_URI="$(meta backup)"
 echo "BACKUP_URI=$BACKUP_URI" >> /etc/etl-bot/env

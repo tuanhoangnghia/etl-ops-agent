@@ -104,6 +104,20 @@ export function memoryTracer(now = () => Date.now()) {
 const quantile =(sorted, q) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : 0);
 const countBy = (items) => items.reduce((m, k) => ((m[k] = (m[k] || 0) + 1), m), {});
 
+/** Bảng thống kê dạng chữ (dùng cho scripts/trace-stats.js và tin tổng kết tuần gửi admin). */
+export function formatSummary(s, title) {
+  const top = (m) => Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ') || '-';
+  const sec = (ms) => `${(ms / 1000).toFixed(1)}s`;
+  return `${title}
+Lượt trả lời: ${s.turns} (${top(s.outcomes)})
+Độ trễ: p50 ${sec(s.latency_ms.p50)} · p95 ${sec(s.latency_ms.p95)} · max ${sec(s.latency_ms.max)}
+Token: ${s.tokens.total} tổng · ${s.tokens.per_turn}/lượt · ${s.steps_per_turn} lần gọi model/lượt
+Gemini: ${s.llm_retries} lần thử lại · ${s.llm_errors} lượt có lỗi
+Luật định tuyến: ${top(s.routes)}
+Công cụ: ${top(s.tool_calls)}
+Công cụ báo lỗi: ${top(s.tool_errors)}`;
+}
+
 /** Thống kê một tập lượt: độ trễ, token, công cụ, luật định tuyến, tỉ lệ lỗi. */
 export function summarize(records) {
   const turns = records.filter((r) => r.kind === 'reply');
