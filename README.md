@@ -105,6 +105,8 @@ node --env-file=.env evals/run.js --only=report_day,meeting_propose
 node --env-file=.env evals/run.js --runs=3 --min=0.9 # exit 1 below 90 % (CI gate)
 ```
 
+**Latest result** (gemini-3.5-flash, 17 cases × 3 runs): **49/51 runs passed (96 %), 16/17 cases stable**, ~3.6 s and ~24k tokens per turn on average. Both failures came from an over-strict criterion (the agent found the error through `tab_summary`, which also returns rule findings with error text, and answered correctly); after widening it the case passed 3/3.
+
 The runner prints pass/fail per run with the tool sequence, then pass rate, the number of cases that passed on **every** run, and average latency and tokens; full results including traces go to `evals/results/`. The scoring and the runner plumbing themselves are unit-tested with a scripted model (`test/harness.test.js`), so CI catches a broken eval without calling the API.
 
 **Key design decisions**

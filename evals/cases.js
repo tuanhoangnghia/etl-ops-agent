@@ -30,7 +30,8 @@ export const CASES = [
     id: 'error_cause',
     about: 'Hỏi nguyên nhân lỗi: tra chi tiết lỗi, nêu đúng mã ORA',
     prompt: 'SALES hôm 27/10 lỗi gì vậy em?',
-    expect: { tools_any: ['run_details', 'search_errors', 'check_day', 'get_run', 'list_runs'], tools_none: REPORT_TOOLS, reply: /ORA-01654|tablespace|DATA_IDX/i },
+    // tab_summary cũng trả về phát hiện của luật kèm nội dung lỗi: tra bằng công cụ nào cũng được, miễn có tra và nêu đúng lỗi
+    expect: { tools_any: DATA_TOOLS, tools_none: REPORT_TOOLS, reply: /ORA-01654|tablespace|DATA_IDX/i },
   },
   {
     id: 'status_yes_no',
