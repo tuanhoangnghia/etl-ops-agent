@@ -49,5 +49,22 @@ export function aggregate(results) {
     stable_cases: cases.filter((c) => c.passed === c.runs).length,
     avg_ms: avg(results.map((r) => r.ms)),
     avg_tokens: avg(results.map((r) => r.tokens)),
+    rule_pass_rate: total ? results.filter((r) => r.rule_pass ?? r.pass).length / total : 0,
+    judge: judgeStats(results),
+  };
+}
+
+/** Thống kê của giám khảo LLM trên các lượt được chấm (evals/judge.js). */
+export function judgeStats(results) {
+  const all = results.filter((r) => r.judge);
+  const ok = all.filter((r) => !r.judge.error).map((r) => r.judge);
+  const n = ok.length;
+  return {
+    judged: n,
+    errors: all.length - n,
+    pass_rate: n ? ok.filter((v) => v.pass).length / n : 0,
+    avg_correctness: n ? +(ok.reduce((a, v) => a + v.correctness, 0) / n).toFixed(2) : 0,
+    hallucinated: ok.filter((v) => v.unsupported_claims.length).length,
+    tone_ok_rate: n ? ok.filter((v) => v.tone_ok).length / n : 0,
   };
 }

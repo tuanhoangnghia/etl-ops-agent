@@ -307,7 +307,7 @@ export async function reply({ llm, ctx, prompt, today, firstStep = null, trace =
     contents.push(res.candidates[0].content);
     const results = await runCalls(ctx, calls, trace);
     const parts = calls.map((call, i) => {
-      (ctx.toolCalls ||= []).push({ name: call.name, result: results[i] });
+      (ctx.toolCalls ||= []).push({ name: call.name, args: call.args, result: results[i] });
       return { functionResponse: { id: call.id, name: call.name, response: { result: results[i] } } };
     });
     contents.push({ role: 'user', parts });
